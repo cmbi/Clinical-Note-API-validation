@@ -17,7 +17,7 @@ def validate_ontology_term(keyword, ontology, OLS_LLM_SEARCH=True):
     Args:
         keyword: String with the keyword.
         ontology: Ontology where the keyword will be searched.
-        use_llm_fallback: Use OLS LLM search if no argument is given.
+        ols_llm_search: Use OLS LLM search if no argument is given.
 
     Returns:
         Dictionary with the mapping result.
@@ -29,7 +29,7 @@ def validate_ontology_term(keyword, ontology, OLS_LLM_SEARCH=True):
         return ontology_cache[cache_key]
 
     if keyword == "":
-        result = empty_ontology_result(keyword, ontology, match_type="exact_search", error="Empty ontology result")
+        result = empty_ontology_result(keyword, ontology, match_type="Empty keyword", error="Empty ontology result")
         ontology_cache[cache_key] = result
         return result
 
@@ -46,12 +46,10 @@ def validate_ontology_term(keyword, ontology, OLS_LLM_SEARCH=True):
     llm_result = llm_ontology_search(keyword, ontology)
 
     if llm_result["valid"]:
-        ontology_cache[cache_key] = llm_result
         cache_synonyms(llm_result)
-        return llm_result
 
-    ontology_cache[cache_key] = exact_result
-    return exact_result
+    ontology_cache[cache_key] = llm_result
+    return llm_result
 
 
 def exact_ontology_search(keyword, ontology):
@@ -128,6 +126,8 @@ def llm_ontology_search(keyword, ontology):
     if score < OLS_LLM_MIN_SCORE:
         result = empty_ontology_result(keyword, ontology, match_type="llm_search", error="llm_below_threshold")
         result["score"] = score
+        result["IRI"] = hit.get("iri")
+        result["label"] = hit.get("label")
         return result
 
     return ontology_result_from_ols_doc(
