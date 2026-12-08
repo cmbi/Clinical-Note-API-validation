@@ -17,11 +17,11 @@ OLS_LLM_MODEL = "llama-embed-nemotron-8b_pca512"
 # Default ontology for general keyword validation
 ONTOLOGY_VALIDATION_FIELDS = [
     {
-        "field": "symptoms",
-        "ontology":"hp" 
+        "field": "diagnosis_label",
+        "ontology":"ordo" 
     },
     {
         "field": "sex",
         "ontology":"ncit"
-    },
+    }
 ]
