@@ -1,5 +1,4 @@
-from hgnc_validator import validate_gene_code
-from hgvs_validator import validate_hgvs_with_mutalyzer
+from genetic_validator import validate_genetic_value
 from ontology_validator import validate_ontology_term
 from config import ONTOLOGY_VALIDATION_FIELDS
 
@@ -20,34 +19,27 @@ def validate_clinical_notes(json_data):
 
     validated_notes = []
     error_summary = {
-        "unknownGenes": [],
-        "invalidHGVS": [],
+        "invalidGeneticDiagnosis": [],
         "unknownOntologyTerms": [],
     }
 
     # Validate each clinical note
     for clinical_note in json_data:
+
         validated_note = validate_single_clinical_note(clinical_note)
         validated_notes.append(validated_note)
 
         subject = clinical_note.get("id")
+        ontology_data = validated_note["ontologyData"]
 
-        for gene_result in validated_note["ontologyData"]["geneticDiagnosis"]:
-            if not gene_result.get("valid"):
-                error_summary["unknownGenes"].append({
+        for genetic_result in ontology_data["genetic_diagnosis"]:
+            if not genetic_result.get("valid"):
+                error_summary["invalidGeneticDiagnosis"].append({
                     "id": subject,
-                    **gene_result,
+                    **genetic_result,
                 })
 
-        for hgvs_result in validated_note["ontologyData"]["HGVS"]:
-            if not hgvs_result.get("valid"):
-                error_summary["invalidHGVS"].append({
-                    "id": subject,
-                    **hgvs_result,
-                })
-
-        configured_fields = validated_note["ontologyData"]["ontologyFields"]
-        for field_name, field_results in configured_fields.items():
+        for field_name, field_results in ontology_data["ontologyFields"].items():
             for ontology_result in field_results:
                 if not ontology_result.get("valid"):
                     error_summary["unknownOntologyTerms"].append({
@@ -71,29 +63,20 @@ def validate_single_clinical_note(clinical_note):
     """
     # By default, there is always 1 element in the list
     # Therefore, always take the first one
-    structured_data_values = clinical_note.get("structuredData")[0]
 
-    genes = clean_list(structured_data_values.get("geneticDiagnosis"))
-    hgvs_descriptions = clean_list(structured_data_values.get("HGVS"))
+    genetic_values = clean_list(clinical_note.get("genetic_diagnosis"))
 
-    gene_results = []
-    for gene in genes:
-        gene_results.append(validate_gene_code(gene))
+    genetic_results = []
+    for genetic_value in genetic_values:
+        genetic_results.append(validate_genetic_value(genetic_value))
 
-    hgvs_results = []
-    for description in hgvs_descriptions:
-        hgvs_results.append(validate_hgvs_with_mutalyzer(description))
-
-    ontology_results = validate_ontology_fields(structured_data_values)
+    ontology_results = validate_ontology_fields(clinical_note)
 
 
     return {
-        "id": clinical_note.get("id"),
-        "unstructuredData": clinical_note.get("unstructuredData"),
-        "structuredData": clinical_note.get("structuredData", []),
+        **clinical_note,
         "ontologyData": {
-            "geneticDiagnosis": gene_results,
-            "HGVS": hgvs_results,
+            "genetic_diagnosis": genetic_results,
             "ontologyFields": ontology_results,
         },
     }
@@ -142,12 +125,40 @@ def clean_list(value):
         output: List of cleaned string values or empty list (if values are not correct)
     """
 
-    if value is None or value == "" or str(value).upper() == 'NA':
+    if value is None:
         return []
 
-    output = []
-    for item in value:
-        item = str(item).strip()
-        if item != "":
-            output.append(item)
-    return output
+    # Convert one string into a one-element list
+    if isinstance(value, str):
+        value = value.strip()
+
+        if value == "" or value.upper() in {
+            "NA",
+            "NULL",
+            "NONE"
+        }:
+            return []
+
+        return [value]
+
+# Clean values when the property already contains a list
+    if isinstance(value, list):
+        output = []
+
+        for item in value:
+            if item is None:
+                continue
+
+            item = str(item).strip()
+
+            if item != "" and item.upper() not in {
+                "NA",
+                "NULL",
+                "NONE"
+            }:
+                output.append(item)
+
+        return output
+
+    # Convert other scalar values into strings
+    return [str(value).strip()]
